@@ -1,0 +1,5 @@
+Method,Endpoint,Description
+GET,/health,Health Check
+POST,/api/upload,Upload Files
+GET,/api/jobs/{id},Job Status
+GET,/api/documents,List Documents
