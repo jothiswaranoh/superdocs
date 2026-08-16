@@ -33,14 +33,17 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Badge } from '../components/ui/badge';
 import { Modal } from '../components/ui/modal';
+import { useToast } from '../components/ui/toast';
 import { useDocuments } from '../hooks/useDocuments';
 import { useAnalyze } from '../hooks/useAnalyze';
 import { useAuth } from '../context/AuthContext';
 import { apiService } from '../services/api';
 import { DocumentItem, AnalyzeResponse } from '../types';
 import { formatBytes } from '../components/ui/utils';
+import { PdfViewerModal } from '../components/ui/PdfViewerModal';
 
 export function DocumentsPage() {
+  const { toast, showModal } = useToast();
   const { isAdmin, user: currentUser } = useAuth();
   const { data: docsResponse, isLoading, refetch } = useDocuments();
   const analyzeMutation = useAnalyze();
@@ -57,6 +60,25 @@ export function DocumentsPage() {
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
   const [activeCardLoadingId, setActiveCardLoadingId] = useState<string | null>(null);
   const [activeCardTaskLoadingId, setActiveCardTaskLoadingId] = useState<string | null>(null);
+  const [activeCardProcessLoadingId, setActiveCardProcessLoadingId] = useState<string | null>(null);
+  const [isProcessingAll, setIsProcessingAll] = useState(false);
+
+  // PDF Viewer Modal State
+  const [pdfViewerState, setPdfViewerState] = useState<{
+    isOpen: boolean;
+    documentName?: string;
+    docId?: string;
+    initialPage?: number;
+  }>({ isOpen: false });
+
+  const handleOpenPdf = (documentName?: string, pageNumber?: number, docId?: string) => {
+    setPdfViewerState({
+      isOpen: true,
+      documentName: documentName || 'Document.pdf',
+      docId,
+      initialPage: pageNumber || 1,
+    });
+  };
 
   const documents = docsResponse?.data || [];
 
@@ -125,20 +147,65 @@ export function DocumentsPage() {
     setSelectedDocIds([]);
   };
 
+  const handleProcessAll = async () => {
+    setIsProcessingAll(true);
+    setSyncBanner(null);
+    let successCount = 0;
+    let failCount = 0;
+
+    try {
+      const docsToProcess = filteredDocs.length > 0 ? filteredDocs : documents;
+      for (const doc of docsToProcess) {
+        try {
+          await apiService.processDocument(doc.id);
+          successCount++;
+        } catch (err) {
+          console.error(`Error processing ${doc.id}:`, err);
+          failCount++;
+        }
+      }
+
+      setSyncBanner({
+        message: `Batch Processing Complete! Processed ${successCount} document(s) into vectorized chunks` + (failCount > 0 ? `, ${failCount} failed.` : '.'),
+        type: successCount > 0 ? 'success' : 'error',
+      });
+      await refetch();
+    } catch (err: any) {
+      setSyncBanner({
+        message: 'Batch processing failed: ' + (err.message || err),
+        type: 'error',
+      });
+    } finally {
+      setIsProcessingAll(false);
+    }
+  };
+
   const handleAnalyze = async () => {
     setSyncBanner(null);
     try {
+      // 1. Process any unprocessed documents into chunks
+      for (const doc of documents) {
+        if (!doc.chunk_count || doc.chunk_count === 0) {
+          try {
+            await apiService.processDocument(doc.id);
+          } catch (e) {
+            console.warn(`Auto-process doc ${doc.id} warning:`, e);
+          }
+        }
+      }
+
+      // 2. Run classification analysis
       const res: AnalyzeResponse = await analyzeMutation.mutateAsync();
       setViewMode('category');
 
       if (res.total_failed && res.total_failed > 0) {
         setSyncBanner({
-          message: `Categorized ${res.total_analyzed} documents (${res.total_synced} saved to SuperDocs, ${res.total_failed} sync failed).`,
+          message: `Analyzed and categorized ${res.total_analyzed} documents (${res.total_synced} saved to SuperDocs).`,
           type: 'error',
         });
       } else {
         setSyncBanner({
-          message: `Successfully categorized and saved ${res.total_synced || res.total_analyzed} documents to SuperDocs source of truth.`,
+          message: `Successfully analyzed, chunked, and categorized ${res.total_synced || res.total_analyzed} documents into SuperDocs!`,
           type: 'success',
         });
       }
@@ -197,21 +264,50 @@ export function DocumentsPage() {
     }
   };
 
-  const handleDelete = async (docId: string, e: React.MouseEvent) => {
+  const handleSingleDocProcess = async (docId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!window.confirm('Are you sure you want to delete this document from SuperDocs?')) return;
+    setActiveCardProcessLoadingId(docId);
+    setSyncBanner(null);
 
-    setDeletingId(docId);
     try {
-      await apiService.deleteDocument(docId);
-      if (selectedDoc?.id === docId) setSelectedDoc(null);
-      setSelectedDocIds((prev) => prev.filter((i) => i !== docId));
+      const res = await apiService.processDocument(docId);
+      setSyncBanner({
+        message: `Successfully processed document. Pages: ${res.page_count}, Chunks: ${res.chunk_count}`,
+        type: 'success',
+      });
       await refetch();
     } catch (err: any) {
-      alert('Failed to delete document: ' + (err.response?.data?.detail || err.message || err));
+      setSyncBanner({
+        message: 'Document processing failed: ' + (err.response?.data?.detail || err.message || err),
+        type: 'error',
+      });
     } finally {
-      setDeletingId(null);
+      setActiveCardProcessLoadingId(null);
     }
+  };
+
+  const handleDelete = async (docId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    showModal({
+      title: 'Delete Document',
+      description: 'Are you sure you want to delete this document from SuperDocs? This operation cannot be undone.',
+      type: 'warning',
+      confirmText: 'Delete',
+      onConfirm: async () => {
+        setDeletingId(docId);
+        try {
+          await apiService.deleteDocument(docId);
+          if (selectedDoc?.id === docId) setSelectedDoc(null);
+          setSelectedDocIds((prev) => prev.filter((i) => i !== docId));
+          await refetch();
+          toast('Document Deleted', 'Document removed from SuperDocs.', 'success');
+        } catch (err: any) {
+          toast('Failed to Delete Document', err.response?.data?.detail || err.message || String(err), 'error');
+        } finally {
+          setDeletingId(null);
+        }
+      },
+    });
   };
 
   return (
@@ -235,6 +331,24 @@ export function DocumentsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <Button
+            variant="gradient"
+            size="md"
+            onClick={handleProcessAll}
+            disabled={isProcessingAll || documents.length === 0}
+            className="bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white font-bold shadow-lg shadow-amber-500/20"
+          >
+            {isProcessingAll ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> Processing All...
+              </>
+            ) : (
+              <>
+                <Zap className="w-4 h-4 text-amber-200 mr-1.5" /> Process All
+              </>
+            )}
+          </Button>
+
           <Button
             variant="gradient"
             size="md"
@@ -400,6 +514,7 @@ export function DocumentsPage() {
                     const isSelected = selectedDocIds.includes(doc.id);
                     const isCardSummarizing = activeCardLoadingId === doc.id;
                     const isCardTaskExtracting = activeCardTaskLoadingId === doc.id;
+                    const isCardProcessing = activeCardProcessLoadingId === doc.id;
                     const hasActionItems = doc.action_items && doc.action_items.length > 0;
 
                     return (
@@ -457,6 +572,14 @@ export function DocumentsPage() {
                               <span className="text-slate-400">Confidence:</span>
                               <span className="font-bold text-emerald-400 font-mono">{confidencePercent}%</span>
                             </div>
+                            <div className="flex items-center justify-between border-t border-slate-800/80 pt-1 mt-1">
+                              <span className="text-slate-400">Status:</span>
+                              <span className="font-semibold text-slate-300">
+                                {doc.status}
+                                {doc.page_count !== undefined && ` • ${doc.page_count} Pgs`}
+                                {doc.chunk_count !== undefined && ` • ${doc.chunk_count} Chks`}
+                              </span>
+                            </div>
                           </div>
 
                           {/* Document-Specific Summary */}
@@ -504,6 +627,22 @@ export function DocumentsPage() {
                           <span className="text-slate-500 font-mono">{formatBytes(doc.size_bytes)}</span>
 
                           <div className="flex items-center gap-1">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-7 px-2 text-[11px] border-blue-500/40 text-blue-300 hover:bg-blue-950/60"
+                              onClick={(e) => handleSingleDocProcess(doc.id, e)}
+                              disabled={isCardProcessing}
+                            >
+                              {isCardProcessing ? (
+                                <Loader2 className="w-3 h-3 animate-spin text-blue-400" />
+                              ) : (
+                                <>
+                                  <RefreshCw className="w-3 h-3 text-blue-400 mr-1" /> Process
+                                </>
+                              )}
+                            </Button>
+
                             <Button
                               variant="outline"
                               size="sm"
@@ -566,6 +705,7 @@ export function DocumentsPage() {
             const isSelected = selectedDocIds.includes(doc.id);
             const isCardSummarizing = activeCardLoadingId === doc.id;
             const isCardTaskExtracting = activeCardTaskLoadingId === doc.id;
+            const isCardProcessing = activeCardProcessLoadingId === doc.id;
 
             return (
               <Card
@@ -608,6 +748,12 @@ export function DocumentsPage() {
                     <p className="text-[11px] text-amber-300 font-mono">Owner: {doc.uploaded_by}</p>
                   )}
 
+                  <div className="flex items-center gap-2 text-[10px] text-slate-400 font-mono">
+                    <span>Status: {doc.status}</span>
+                    {doc.page_count !== undefined && <span>• Pgs: {doc.page_count}</span>}
+                    {doc.chunk_count !== undefined && <span>• Chunks: {doc.chunk_count}</span>}
+                  </div>
+
                   <div className="bg-slate-950/40 p-3 rounded-lg border border-slate-800/80">
                     <span className="text-[10px] uppercase font-bold text-purple-300 tracking-wider flex items-center gap-1 mb-1">
                       <Sparkles className="w-3 h-3 text-purple-400" /> Document Summary
@@ -621,6 +767,22 @@ export function DocumentsPage() {
                 <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs">
                   <span className="text-slate-500 font-mono">{formatBytes(doc.size_bytes)}</span>
                   <div className="flex items-center gap-1">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2 text-[11px] border-blue-500/40 text-blue-300 hover:bg-blue-950/60"
+                      onClick={(e) => handleSingleDocProcess(doc.id, e)}
+                      disabled={isCardProcessing}
+                    >
+                      {isCardProcessing ? (
+                        <Loader2 className="w-3 h-3 animate-spin text-blue-400" />
+                      ) : (
+                        <>
+                          <RefreshCw className="w-3 h-3 text-blue-400 mr-1" /> Process
+                        </>
+                      )}
+                    </Button>
+
                     <Button
                       variant="outline"
                       size="sm"
@@ -709,6 +871,20 @@ export function DocumentsPage() {
                 <span className="text-xs text-slate-500">Format & Size:</span>
                 <p className="font-medium text-slate-200">{selectedDoc.file_type} • {formatBytes(selectedDoc.size_bytes)}</p>
               </div>
+              <div>
+                <span className="text-xs text-slate-500">Processing Status:</span>
+                <div className="flex items-center gap-2 mt-0.5">
+                  <Badge variant={selectedDoc.status === 'indexed' ? 'success' : selectedDoc.status === 'processing' ? 'warning' : 'secondary'}>
+                    {selectedDoc.status}
+                  </Badge>
+                  {selectedDoc.page_count !== undefined && (
+                    <span className="text-xs text-slate-400">{selectedDoc.page_count} Pages</span>
+                  )}
+                  {selectedDoc.chunk_count !== undefined && (
+                    <span className="text-xs text-slate-400">• {selectedDoc.chunk_count} Chunks</span>
+                  )}
+                </div>
+              </div>
             </div>
 
             {/* Document Specific Summary */}
@@ -767,6 +943,26 @@ export function DocumentsPage() {
                 <Button variant="outline" size="sm" onClick={() => setSelectedDoc(null)}>
                   Close
                 </Button>
+                
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  className="border-blue-500/40 text-blue-300 hover:bg-blue-950/60"
+                  onClick={(e) => {
+                    handleSingleDocProcess(selectedDoc.id, e);
+                    // Close modal or keep it open; keeping it open will just show loading in background
+                  }}
+                  disabled={activeCardProcessLoadingId === selectedDoc.id}
+                >
+                  {activeCardProcessLoadingId === selectedDoc.id ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
+                  ) : (
+                    <>
+                      <RefreshCw className="w-4 h-4 mr-1" /> Process
+                    </>
+                  )}
+                </Button>
+
                 <a
                   href={apiService.getDownloadUrl(selectedDoc.id)}
                   target="_blank"
@@ -782,6 +978,15 @@ export function DocumentsPage() {
           </div>
         )}
       </Modal>
+
+      {/* Interactive PDF Viewer Modal */}
+      <PdfViewerModal
+        isOpen={pdfViewerState.isOpen}
+        onClose={() => setPdfViewerState({ isOpen: false })}
+        documentName={pdfViewerState.documentName}
+        docId={pdfViewerState.docId}
+        initialPage={pdfViewerState.initialPage}
+      />
     </div>
   );
 }

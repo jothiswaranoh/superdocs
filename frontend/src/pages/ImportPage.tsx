@@ -63,7 +63,7 @@ export function ImportPage() {
         },
       });
 
-      const docId = `doc-${res.data.job_id}`;
+      const docId = res.data.job_id;
 
       setQueue((prev) =>
         prev.map((i) =>

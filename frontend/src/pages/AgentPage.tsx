@@ -23,11 +23,13 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Badge } from '../components/ui/badge';
 import { MarkdownRenderer } from '../components/ui/MarkdownRenderer';
+import { useToast } from '../components/ui/toast';
 import { useAgent } from '../hooks/useAgent';
 import { AgentRunResponse } from '../types';
 
 export function AgentPage() {
   const agentMutation = useAgent();
+  const { toast } = useToast();
   const [prompt, setPrompt] = useState('Analyze this project and prepare an executive report.');
   const [result, setResult] = useState<AgentRunResponse | null>(null);
   const [showToolDetails, setShowToolDetails] = useState(false);
@@ -52,8 +54,9 @@ export function AgentPage() {
     try {
       const res = await agentMutation.mutateAsync(text.trim());
       setResult(res);
+      toast('Agent Run Completed', 'AI Agent finished processing prompt.', 'success');
     } catch (err: any) {
-      alert('AI Agent execution failed: ' + (err.message || err));
+      toast('AI Agent Execution Failed', err.message || String(err), 'error');
     }
   };
 

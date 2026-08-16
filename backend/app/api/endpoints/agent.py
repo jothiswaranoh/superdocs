@@ -31,14 +31,17 @@ async def run_ai_agent(
 
         # Auto-save AI Agent run into Reports Library
         if response.final_answer:
-            report_title = f"AI Agent Report: {payload.prompt[:40]}..." if len(payload.prompt) > 40 else f"AI Agent Report: {payload.prompt}"
-            report_service.save_report(
-                title=report_title,
-                report_type="AI Agent Report",
-                markdown_content=response.final_answer,
-                user=current_user,
-                document_count=len(response.tool_calls) or 1
-            )
+            try:
+                report_title = f"AI Agent Report: {payload.prompt[:40]}..." if len(payload.prompt) > 40 else f"AI Agent Report: {payload.prompt}"
+                report_service.save_report(
+                    title=report_title,
+                    report_type="AI Agent Report",
+                    markdown_content=response.final_answer,
+                    user=current_user,
+                    document_count=len(response.tool_calls) or 1
+                )
+            except Exception as re:
+                logger.warning(f"Auto-save report warning: {re}")
 
         return response
     except MCPConnectionError as e:

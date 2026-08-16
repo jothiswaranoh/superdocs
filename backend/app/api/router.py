@@ -14,6 +14,12 @@ from app.api.endpoints import (
     reports,
     chat,
     agent,
+    search,
+    research,
+    mcp,
+    conflicts,
+    compliance,
+    fat,
 )
 
 api_router = APIRouter()
@@ -33,3 +39,9 @@ api_router.include_router(project_report.router)
 api_router.include_router(reports.router)
 api_router.include_router(chat.router)
 api_router.include_router(agent.router)
+api_router.include_router(search.router)
+api_router.include_router(research.router, prefix="/research", tags=["research"])
+api_router.include_router(mcp.router, prefix="/mcp", tags=["mcp"])
+api_router.include_router(conflicts.router, prefix="/conflicts", tags=["conflicts"])
+api_router.include_router(compliance.router, prefix="/compliance", tags=["compliance"])
+api_router.include_router(fat.router, prefix="/fat", tags=["fat"])

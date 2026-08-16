@@ -19,6 +19,18 @@ class Settings(BaseSettings):
     # Storage Config
     UPLOAD_DIRECTORY: str = "uploads"
     MAX_UPLOAD_SIZE_MB: int = 50
+    DATABASE_URL: str = "postgresql+psycopg2://superdocs_user:superdocs_pass@localhost:5432/superdocs"
+
+    # Embedding / Vector Search Config
+    EMBEDDING_MODEL: str = "text-embedding-3-small"
+    EMBEDDING_DIMENSION: int = 1536
+    EMBEDDING_TOP_K: int = 10
+    SIMILARITY_THRESHOLD: float = 0.70
+
+    # LLM Service Config
+    LLM_PROVIDER: str = "openai"
+    LLM_MODEL: str = "gpt-4o-mini"
+    LLM_BASE_URL: str = ""
     
     # CORS Configuration
     CORS_ORIGINS: List[str] = [

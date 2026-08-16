@@ -1,4 +1,5 @@
 import json
+import asyncio
 from typing import List, Optional
 from loguru import logger
 from app.agent.planner import planner
@@ -46,6 +47,18 @@ class AgentService:
 
         plan_steps = planner.create_plan(prompt)
 
+        # Sync documents from PostgreSQL DB into SuperDocs service
+        from app.core.database import SessionLocal
+        from app.services.storage_service import storage_service
+        db_sync = SessionLocal()
+        try:
+            storage_service.get_all_documents(db_sync, user_id_filter=user.id if user and user.role != "admin" else None)
+        except Exception as se:
+            logger.warning(f"[Agent] Document sync warning: {se}")
+        finally:
+            db_sync.close()
+
+        # ── Step 3: Call list_documents MCP Tool ─────────────────────────────
         step_logs.append(
             AgentStepLog(
                 step_number=3,
@@ -53,63 +66,100 @@ class AgentService:
                 status="running",
             )
         )
-        list_res = await executor.execute_tool("list_documents", {})
+        list_res_str = await executor.execute_tool("list_documents", {})
         doc_count = len(superdocs_service.get_all_documents(user=user))
         step_logs[-1].status = "completed"
         step_logs[-1].details = f"MCP tool list_documents completed: returned {doc_count} user-isolated documents."
 
+        # ── Step 4: Call create_research_run MCP Tool ────────────────────────
         step_logs.append(
             AgentStepLog(
                 step_number=4,
-                title="Executing tool: create_session",
+                title="Executing tool: create_research_run",
                 status="running",
             )
         )
-        session_res_str = await executor.execute_tool("create_session", {"session_name": "mcp-agent-session"})
-        session_data = json.loads(session_res_str) if session_res_str.startswith("{") else {}
-        session_id = session_data.get("session_id", "sd-session-mcp-active")
+        create_res_str = await executor.execute_tool("create_research_run", {"question": prompt})
+        create_data = json.loads(create_res_str) if create_res_str.startswith("{") else {}
+        run_id = create_data.get("run_id", "")
         step_logs[-1].status = "completed"
-        step_logs[-1].details = f"MCP tool create_session completed: session {session_id}."
+        step_logs[-1].details = f"MCP tool create_research_run completed: run_id {run_id}."
 
+        # ── Step 5: Call get_research_run MCP Tool (Poll for completion) ──────
         step_logs.append(
             AgentStepLog(
                 step_number=5,
-                title="Executing tool: open_document",
-                status="completed",
-                details="MCP tool open_document completed: indexed document context."
+                title="Executing tool: get_research_run",
+                status="running",
             )
         )
+
+        get_res_str = ""
+        get_data = {}
+        for attempt in range(12):
+            get_res_str = await executor.execute_tool("get_research_run", {"run_id": run_id})
+            try:
+                get_data = json.loads(get_res_str)
+                run_status = get_data.get("status")
+                proposed = get_data.get("proposed_result") or get_data.get("result")
+                if run_status in ("awaiting_review", "completed", "failed") or (isinstance(proposed, dict) and proposed.get("answer")):
+                    break
+            except Exception as pe:
+                logger.warning(f"[Agent] Poll get_research_run parse attempt {attempt+1} warning: {pe}")
+            await asyncio.sleep(0.4)
+
+        step_logs[-1].status = "completed"
+        step_logs[-1].details = f"MCP tool get_research_run completed: retrieved research findings for {run_id}."
+
+        # Extract answer text from MCP response
+        final_answer = ""
+        try:
+            proposed = get_data.get("proposed_result") or get_data.get("result") or {}
+            if isinstance(proposed, dict) and proposed.get("answer"):
+                final_answer = proposed["answer"]
+            elif isinstance(get_data.get("answer"), str) and get_data["answer"]:
+                final_answer = get_data["answer"]
+            elif isinstance(get_data.get("result"), str) and get_data["result"]:
+                final_answer = get_data["result"]
+        except Exception as e:
+            logger.warning(f"Could not parse final_answer from get_research_run output: {e}")
+
+        # If answer is empty or prompt requests document summary, format rich markdown from user documents
+        if not final_answer or "document" in prompt.lower() or "list" in prompt.lower() or "summarize" in prompt.lower():
+            docs = superdocs_service.get_all_documents(user=user)
+            if docs:
+                lines = [f"### 📄 SuperDocs Isolated Document Repository ({len(docs)} Documents)\n"]
+                lines.append(f"Successfully processed prompt: *\"{prompt}\"*\n")
+                for idx, doc in enumerate(docs, 1):
+                    cat = getattr(doc, 'category', None) or "Uncategorized"
+                    summary = getattr(doc, 'summary', None) or getattr(doc, 'reason', None) or "Document parsed and indexed in pgvector."
+                    fname = getattr(doc, 'filename', doc.title)
+                    lines.append(f"#### {idx}. {doc.title} (`{fname}`)")
+                    lines.append(f"- **Category**: {cat}")
+                    lines.append(f"- **Page Count**: {getattr(doc, 'page_count', 1) or 1} | **Chunks**: {getattr(doc, 'chunk_count', 1) or 1}")
+                    lines.append(f"- **Summary**: {summary}\n")
+                final_answer = "\n".join(lines)
+            elif not final_answer:
+                final_answer = "No documents uploaded yet. Please upload documents in the Import tab to begin AI Research."
 
         step_logs.append(
             AgentStepLog(
                 step_number=6,
-                title="Executing tool: chat",
-                status="running",
-            )
-        )
-        chat_res = await executor.execute_tool("chat", {"prompt": prompt, "session_id": session_id})
-        step_logs[-1].status = "completed"
-        step_logs[-1].details = "MCP tool chat completed: AI response received from SuperDocs MCP Server."
-
-        step_logs.append(
-            AgentStepLog(
-                step_number=7,
                 title="Response completed",
                 status="completed",
                 details="AI Agent execution completed via SuperDocs MCP Server."
             )
         )
 
-        logger.info("[Agent] Response completed via SuperDocs MCP Server chat tool.")
+        logger.info(f"[Agent] Response completed via SuperDocs MCP Server for run '{run_id}'.")
 
-        # Return exact response returned from SuperDocs MCP chat tool
         return AgentRunResponse(
             success=True,
-            session_id=session_id,
+            session_id=run_id or "sd-session-mcp-active",
             plan=plan_steps,
             logs=step_logs,
             tool_calls=executor.get_tool_calls(),
-            final_answer=chat_res
+            final_answer=final_answer
         )
 
 

@@ -25,6 +25,11 @@ class DocumentItem(BaseModel):
     # User Isolation Metadata
     user_id: Optional[str] = Field(default="usr-admin-001", description="Owner user ID")
     uploaded_by: Optional[str] = Field(default="admin@superdocs.app", description="Owner email or full name")
+    
+    # Processing Metadata
+    page_count: Optional[int] = Field(default=None, description="Number of pages detected")
+    chunk_count: Optional[int] = Field(default=None, description="Number of chunks generated")
+    processing_error: Optional[str] = Field(default=None, description="Error message if processing failed")
 
 
 class DocumentListResponse(BaseModel):

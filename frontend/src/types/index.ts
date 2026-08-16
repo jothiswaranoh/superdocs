@@ -55,7 +55,7 @@ export interface DocumentItem {
   size_bytes: number;
   uploaded_at: string;
   tags: string[];
-  status: 'indexed' | 'processing' | 'error';
+  status: 'indexed' | 'processing' | 'error' | 'ready' | 'uploaded' | string;
   summary?: string;
   author?: string;
   category?: string;
@@ -67,12 +67,43 @@ export interface DocumentItem {
   decisions?: string[];
   user_id?: string;
   uploaded_by?: string;
+  page_count?: number;
+  chunk_count?: number;
+  processing_error?: string;
 }
 
 export interface DocumentListResponse {
   success: boolean;
   total_count: number;
   data: DocumentItem[];
+}
+
+export interface DocumentChunk {
+  id: string;
+  chunk_index: number;
+  content: string;
+  page_number?: number;
+  section?: string;
+}
+
+export interface DocumentChunkListResponse {
+  items: DocumentChunk[];
+  page: number;
+  page_size: number;
+  total: number;
+}
+
+export interface SearchResultItem {
+  document_id: string;
+  document_name: string;
+  chunk_id: string;
+  content: string;
+  page_number?: number;
+  section?: string;
+}
+
+export interface SearchResponse {
+  items: SearchResultItem[];
 }
 
 export interface UploadJobData {
@@ -260,4 +291,256 @@ export interface ResearchReport {
   status: 'ready' | 'generating';
   summary: string;
   category: string;
+}
+
+export interface Claim {
+  text: string;
+  source_chunk_ids: string[];
+}
+
+export interface SourceReference {
+  chunk_id: string;
+  document_id: string;
+  document_name: string;
+  page_number?: number | null;
+  section?: string | null;
+  snippet?: string | null;
+  content?: string | null;
+  similarity?: number | null;
+}
+
+export interface GroundedAnswer {
+  answer: string;
+  claims: Claim[];
+  sources: SourceReference[];
+  is_sufficient_evidence: boolean;
+}
+
+export interface ClaimReview {
+  claim_index: number;
+  status: 'approved' | 'rejected';
+  comment?: string | null;
+}
+
+export interface HumanReviewRequest {
+  decision: 'approved' | 'rejected' | 'partially_approved';
+  claim_reviews: ClaimReview[];
+  reviewer_notes?: string | null;
+}
+
+export interface ResearchRunStep {
+  id: string;
+  run_id: string;
+  step_name: string;
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'skipped';
+  input_summary?: string | null;
+  output_summary?: string | null;
+  error?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+  metadata?: Record<string, any> | null;
+}
+
+export interface ResearchRun {
+  id: string;
+  question: string;
+  status: 'pending' | 'running' | 'recovering' | 'awaiting_review' | 'completed' | 'failed' | 'cancelled' | 'rejected' | 'approved' | 'partially_approved';
+  current_step: string;
+  result?: GroundedAnswer | null;
+  proposed_result?: GroundedAnswer | null;
+  review_status?: string | null;
+  review_decisions?: any | null;
+  reviewed_at?: string | null;
+  reviewer_notes?: string | null;
+  completed_steps?: string[];
+  last_checkpoint_at?: string | null;
+  recovery_count?: number;
+  error?: string | null;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  created_at: string;
+  updated_at: string;
+  steps: ResearchRunStep[];
+}
+
+export interface DocumentFact {
+  id: string;
+  document_id: string;
+  chunk_id: string;
+  document_name: string;
+  subject: string;
+  attribute: string;
+  value: string;
+  normalized_value?: number | null;
+  unit?: string | null;
+  fact_type: string;
+  confidence: number;
+  source_text?: string | null;
+  page_number?: number | null;
+  section?: string | null;
+}
+
+export interface DocumentConflict {
+  id: string;
+  subject: string;
+  attribute: string;
+  status: 'open' | 'under_review' | 'resolved' | 'unresolved';
+  severity: 'low' | 'medium' | 'high';
+  description?: string | null;
+  accepted_fact_id?: string | null;
+  reviewer?: string | null;
+  reviewer_notes?: string | null;
+  resolved_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  conflicting_facts: DocumentFact[];
+}
+
+export interface ComplianceRule {
+  id: string;
+  rule_set_id: string;
+  name: string;
+  description?: string | null;
+  rule_text: string;
+  category: string;
+  severity: string;
+  rule_type: string;
+  version: number;
+  enabled: boolean;
+}
+
+export interface ComplianceRuleSet {
+  id: string;
+  name: string;
+  description?: string | null;
+  version: number;
+  enabled: boolean;
+  rules: ComplianceRule[];
+}
+
+export interface ComplianceFindingSource {
+  id: string;
+  document_id: string;
+  chunk_id: string;
+  document_name: string;
+  page_number?: number | null;
+  section?: string | null;
+  source_text: string;
+  relevance: number;
+}
+
+export interface ComplianceFinding {
+  id: string;
+  compliance_run_id: string;
+  rule_id: string;
+  rule_version: number;
+  rule_name: string;
+  status: 'pass' | 'fail' | 'insufficient_evidence' | 'conflict' | 'not_applicable';
+  severity: 'low' | 'medium' | 'high';
+  summary: string;
+  details?: string | null;
+  confidence: number;
+  review_status: 'pending' | 'approved' | 'rejected';
+  reviewer?: string | null;
+  reviewer_notes?: string | null;
+  reviewed_at?: string | null;
+  sources: ComplianceFindingSource[];
+}
+
+export interface ComplianceRun {
+  id: string;
+  rule_set_id: string;
+  rule_set_version: number;
+  status: 'pending' | 'running' | 'awaiting_review' | 'completed' | 'failed' | 'cancelled';
+  current_rule?: string | null;
+  completed_rules?: string[] | null;
+  findings_count: number;
+  recovery_count: number;
+  error?: string | null;
+  created_at: string;
+  completed_at?: string | null;
+}
+
+export interface FATProject {
+  id: string;
+  name: string;
+  description?: string | null;
+  status: 'draft' | 'generating' | 'awaiting_review' | 'approved' | 'in_execution' | 'completed' | 'exported' | 'failed';
+  equipment_document_id?: string | null;
+  requirements_document_id?: string | null;
+  research_run_id?: string | null;
+  research_run_ids?: string[] | null;
+  created_by?: string | null;
+  created_at: string;
+  updated_at: string;
+  requirements_count: number;
+  test_steps_count: number;
+  deviations_count: number;
+}
+
+export interface FATRequirement {
+  id: string;
+  fat_project_id: string;
+  requirement_code: string;
+  title: string;
+  description: string;
+  category: string;
+  priority: string;
+  status: string;
+  source_document_id?: string | null;
+  page_number?: number | null;
+  section?: string | null;
+  source_text?: string | null;
+}
+
+export interface FATTestStepAttachment {
+  id: string;
+  test_step_id: string;
+  file_name: string;
+  content_type: string;
+  file_size: number;
+}
+
+export interface FATTestStep {
+  id: string;
+  fat_project_id: string;
+  step_number: number;
+  title: string;
+  description?: string | null;
+  procedure: string;
+  acceptance_criteria: string;
+  expected_result: string;
+  actual_result?: string | null;
+  result_status: 'pending' | 'pass' | 'fail' | 'not_tested' | 'not_applicable';
+  notes?: string | null;
+  status: string;
+  attachments: FATTestStepAttachment[];
+}
+
+export interface FATDeviation {
+  id: string;
+  fat_project_id: string;
+  test_step_id?: string | null;
+  deviation_number: string;
+  description: string;
+  severity: string;
+  status: string;
+  owner?: string | null;
+  resolution?: string | null;
+}
+
+export interface FATSignoff {
+  id: string;
+  fat_project_id: string;
+  role: 'supplier' | 'customer';
+  representative_name: string;
+  signed_at: string;
+}
+
+export interface ResearchRunListResponse {
+  items: ResearchRun[];
+  total: number;
+  page: number;
+  page_size: number;
 }

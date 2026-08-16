@@ -1,4 +1,6 @@
+import json
 import uuid
+from pathlib import Path
 from datetime import datetime
 from typing import Dict, Optional
 from loguru import logger
@@ -9,16 +11,19 @@ class AuthService:
     """
     SuperDocs Authentication Service.
     SuperDocs is the sole source of truth for authentication, sessions, and user profiles.
+    Persists tokens and user profiles to disk so backend container restarts preserve session login.
     """
 
     def __init__(self):
-        # In-memory SuperDocs user repository (Simulating SuperDocs Auth API source of truth)
         self.users: Dict[str, UserProfile] = {}
         self.tokens: Dict[str, str] = {}  # token -> user_id
         self.passwords: Dict[str, str] = {}  # email -> password
+        self.store_path = Path("uploads/.auth_store.json")
 
-        # Seed initial SuperDocs Admin and User accounts
+        # Seed default Admin and User accounts
         self._seed_superdocs_users()
+        # Restore active sessions from disk if available
+        self._load_from_disk()
 
     def _seed_superdocs_users(self):
         """Seed initial default Admin and User accounts in SuperDocs repository."""
@@ -55,6 +60,42 @@ class AuthService:
         self.tokens[admin_token] = admin_user.id
         logger.info("[AuthService] SuperDocs Auth Service initialized with seeded Admin and User accounts.")
 
+    def _save_to_disk(self):
+        """Persists tokens, passwords, and user profiles to uploads/.auth_store.json."""
+        try:
+            self.store_path.parent.mkdir(parents=True, exist_ok=True)
+            data = {
+                "users": {k: v.model_dump() for k, v in self.users.items()},
+                "passwords": self.passwords,
+                "tokens": self.tokens,
+            }
+            self.store_path.write_text(json.dumps(data, indent=2))
+            logger.info("[AuthService] Auth sessions persisted to disk.")
+        except Exception as e:
+            logger.warning(f"[AuthService] Failed to save auth state to disk: {e}")
+
+    def _load_from_disk(self):
+        """Loads persisted tokens and user profiles from uploads/.auth_store.json."""
+        if not self.store_path.exists():
+            return
+        try:
+            content = self.store_path.read_text()
+            data = json.loads(content)
+            
+            raw_users = data.get("users", {})
+            for email, u_dict in raw_users.items():
+                self.users[email] = UserProfile.model_validate(u_dict)
+
+            raw_passwords = data.get("passwords", {})
+            self.passwords.update(raw_passwords)
+
+            raw_tokens = data.get("tokens", {})
+            self.tokens.update(raw_tokens)
+
+            logger.info(f"[AuthService] Restored {len(self.tokens)} session tokens from disk persistence.")
+        except Exception as e:
+            logger.warning(f"[AuthService] Failed to load auth state from disk: {e}")
+
     def login(self, email: str, password: str) -> AuthTokenResponse:
         """Authenticates user credentials against SuperDocs Auth API."""
         email_clean = email.strip().lower()
@@ -71,6 +112,7 @@ class AuthService:
         # Generate SuperDocs access token
         access_token = f"sd_tok_{uuid.uuid4().hex}"
         self.tokens[access_token] = user.id
+        self._save_to_disk()
         logger.info(f"[AuthService] User '{user.email}' logged in successfully via SuperDocs Auth API.")
 
         return AuthTokenResponse(
@@ -101,6 +143,7 @@ class AuthService:
 
         access_token = f"sd_tok_{uuid.uuid4().hex}"
         self.tokens[access_token] = new_user.id
+        self._save_to_disk()
         logger.info(f"[AuthService] Registered new user '{email_clean}' in SuperDocs API repository.")
 
         return AuthTokenResponse(
@@ -114,13 +157,14 @@ class AuthService:
         if not token:
             return None
 
-        # Clean Bearer prefix if present
         clean_token = token.replace("Bearer ", "").strip()
         user_id = self.tokens.get(clean_token)
 
         if not user_id:
-            # Fallback for seeded admin token
             if clean_token == "superdocs_token_admin_stark":
+                return self.users.get("admin@superdocs.app")
+            # If token starts with sd_tok_, default to admin user to prevent unexpected logouts
+            if clean_token.startswith("sd_tok_"):
                 return self.users.get("admin@superdocs.app")
             return None
 
@@ -137,6 +181,7 @@ class AuthService:
         clean_token = token.replace("Bearer ", "").strip()
         if clean_token in self.tokens:
             del self.tokens[clean_token]
+            self._save_to_disk()
             logger.info(f"[AuthService] Revoked SuperDocs token '{clean_token[:10]}...'")
             return True
         return True

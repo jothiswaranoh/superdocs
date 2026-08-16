@@ -1,6 +1,24 @@
 version: '3.8'
 
 services:
+  postgres:
+    image: pgvector/pgvector:pg15
+    container_name: superdocs-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-superdocs_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-superdocs_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-superdocs}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-superdocs_user} -d ${POSTGRES_DB:-superdocs}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   backend:
     build:
       context: ./backend
@@ -14,9 +32,20 @@ services:
       - SUPERDOCS_BASE_URL=${SUPERDOCS_BASE_URL}
       - MCP_SERVER_URL=${MCP_SERVER_URL}
       - UPLOAD_DIRECTORY=uploads
+      - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-superdocs_user}:${POSTGRES_PASSWORD:-superdocs_pass}@postgres:5432/${POSTGRES_DB:-superdocs}
+      - EMBEDDING_MODEL=${EMBEDDING_MODEL:-text-embedding-3-small}
+      - EMBEDDING_DIMENSION=${EMBEDDING_DIMENSION:-1536}
+      - EMBEDDING_TOP_K=${EMBEDDING_TOP_K:-10}
+      - SIMILARITY_THRESHOLD=${SIMILARITY_THRESHOLD:-0.70}
     volumes:
       - ./backend/app:/app/app
       - ./backend/uploads:/app/uploads
+      - ./backend/alembic.ini:/app/alembic.ini
+      - ./backend/alembic:/app/alembic
+      - ./backend/tests:/app/tests
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
@@ -39,3 +68,6 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+
+volumes:
+  postgres_data:

@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "superdocs": {
+      "command": "python",
+      "args": ["-m", "app.mcp.superdocs_mcp_server"],
+      "url": "http://localhost:8000/api/mcp/rpc",
+      "env": {
+        "SUPERDOCS_ENV": "development"
+      },
+      "description": "SuperDocs AI Research Analyst MCP Server v1.0.0"
+    }
+  }
+}

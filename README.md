@@ -1,184 +1,70 @@
-# SuperDocs AI Research Assistant - Project Scaffold
+# SuperDocs AI Assistant — Factory Acceptance Test (FAT) Protocol Builder
 
-`superdocs-ai-assistant` is a modern full-stack web application scaffold for document indexing, AI-powered semantic research, and Model Context Protocol (MCP) integrations.
-
----
-
-## 🌟 Key Features & Tech Stack
-
-### Frontend
-- **React 19** & **TypeScript** with Vite for ultra-fast HMR and building.
-- **Tailwind CSS** & **shadcn/ui** design patterns with sleek glassmorphism aesthetic and responsive dark theme.
-- **React Router v6/v7** for single-page client routing.
-- **TanStack Query v5** for declarative data fetching, caching, and state management.
-- **Axios** HTTP client pre-configured with base URL proxying.
-- **Pages**:
-  - **Dashboard (Home)**: High-level metrics (`Total Documents`, `Collections`, `Reports Generated`, `AI Tasks`), recent system activity logs, and quick launch cards.
-  - **Import Documents**: Drag-and-drop file upload interface with upload queue progress tracking (`POST /api/upload`).
-  - **Documents**: Filterable document library with tag pills, search bar, and detailed document metadata modal (`GET /api/documents`).
-  - **AI Chat**: Contextual AI research assistant chat UI with prompt suggestions and cited document sources.
-  - **Reports**: Executive research brief generator and report viewer with export options.
-  - **Settings**: Configuration panel for API keys (`OPENAI_API_KEY`, `SUPERDOCS_API_KEY`), MCP server URL, and upload directory settings.
-
-### Backend
-- **FastAPI** on **Python 3.12+** with **Uvicorn**.
-- **Pydantic v2** for strict data validation and API response contracts.
-- **Loguru** for structured, colorized terminal and background logging.
-- **CORS Middleware** configured for local development.
-- **Endpoints**:
-  - `GET /health` (System status and service connectivity check)
-  - `POST /api/upload` (Multipart file upload with disk persistence & job ID generation)
-  - `GET /api/jobs/{job_id}` (Asynchronous processing job status and progress tracking)
-  - `GET /api/documents` (Document library retrieval with mock metadata)
+`superdocs-ai-assistant` is an enterprise AI assistant and Factory Acceptance Test (FAT) Protocol Builder for equipment builders and systems integrators.
 
 ---
 
-## 📁 Project Directory Structure
+## 🌟 Implemented Phases & Capabilities
 
-```
-superdocs-ai-assistant/
-├── frontend/
-│   ├── public/
-│   │   └── favicon.svg
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── ui/               # Reusable UI primitives (Button, Card, Badge, Input, Modal, Progress)
-│   │   │   ├── Header.tsx        # Navbar with search & backend health pill
-│   │   │   └── Sidebar.tsx       # Collapsible navigation menu
-│   │   ├── pages/
-│   │   │   ├── HomePage.tsx      # Dashboard metrics & active activity
-│   │   │   ├── ImportPage.tsx    # Drag-and-drop file import
-│   │   │   ├── DocumentsPage.tsx # Filterable document library
-│   │   │   ├── ChatPage.tsx      # AI research chat interface
-│   │   │   ├── ReportsPage.tsx   # Research reports & synthesis
-│   │   │   └── SettingsPage.tsx  # API & service configurations
-│   │   ├── layouts/
-│   │   │   └── DashboardLayout.tsx # Responsive app shell
-│   │   ├── hooks/                # TanStack query hooks (useHealth, useDocuments, useUpload)
-│   │   ├── services/             # Axios API client setup
-│   │   ├── types/                # TypeScript interfaces
-│   │   ├── App.tsx               # App routing & query provider
-│   │   ├── index.css             # Tailwind setup & glassmorphism utilities
-│   │   └── main.tsx              # DOM entrypoint
-│   ├── Dockerfile
-│   ├── package.json
-│   └── vite.config.ts
-│
-├── backend/
-│   ├── app/
-│   │   ├── api/                  # FastAPI routers & endpoints
-│   │   │   ├── endpoints/
-│   │   │   │   ├── health.py
-│   │   │   │   ├── upload.py
-│   │   │   │   ├── jobs.py
-│   │   │   │   └── documents.py
-│   │   │   └── router.py
-│   │   ├── services/             # Storage, SuperDocs & MCP service stubs
-│   │   ├── schemas/              # Pydantic v2 data validation schemas
-│   │   ├── mcp/                  # MCP protocol client & tool definitions
-│   │   ├── core/                 # App settings (Pydantic BaseSettings) & Loguru logging
-│   │   ├── utils/                # Helper functions (timestamps, file formatting)
-│   │   └── main.py               # FastAPI entrypoint
-│   ├── uploads/                  # Uploaded document storage directory
-│   ├── Dockerfile
-│   ├── requirements.txt
-│   └── .env.example
-│
-├── README.md
-├── docker-compose.yml
-└── .gitignore
-```
+- **Phase 1–3**: Document upload, PostgreSQL storage, PDF/DOCX/TXT chunk parsing with page/section provenance, pgvector semantic search.
+- **Phase 4**: LangGraph 4-node AI Research Analyst agent (`retrieve`, `analyze`, `generate`, `validate`).
+- **Phase 5**: Item-level human review gate (approving/rejecting individual claims before result commitment).
+- **Phase 6**: Checkpointing, startup recovery scan, and resumable research runs (`SELECT ... FOR UPDATE SKIP LOCKED`).
+- **Phase 7**: Real Model Context Protocol (MCP) server exposing machine tools via JSON-RPC 2.0 and REST API with audit logging.
+- **Phase 8**: Document fact extraction, value normalization (`50 kW` vs `50 kilowatts`), $O(n)$ candidate matching conflict detection engine, Conflict Center UI, and MCP tools.
+- **Phase 9**: Configurable compliance & rule evaluation engine, data-driven rules (Equipment Safety Checklist), rule versioning, evidence-first evaluation, prompt injection protection.
+- **FINAL PHASE (Phase 10)**: Factory Acceptance Test (FAT) Protocol Builder:
+  - Equipment specification & customer requirement extraction.
+  - Numbered test step generation with procedures, acceptance criteria, and expected results.
+  - Dynamic Requirement-to-Test Traceability Matrix.
+  - Coverage validation (detecting uncovered requirements).
+  - Human review gate.
+  - Execution interface with actual result recording, photo attachments, auto-deviation logging on `FAIL` (`DEV-001`), and sign-off blocks.
+  - Final Record Copy PDF Export.
 
 ---
 
-## 🚀 Getting Started
-
-### 1. Docker Compose (Recommended)
-
-To run both backend and frontend in containerized local development mode:
+## 🚀 Quick Start (Docker Compose)
 
 ```bash
-# Clone or navigate to the repository
+# Clone and enter directory
 cd superdocs-ai-assistant
 
-# Start containers with Docker Compose
-docker-compose up --build
+# Run with Docker Compose
+docker compose up --build
 ```
 
-- **Frontend**: Accessible at [http://localhost:5173](http://localhost:5173)
-- **Backend API**: Accessible at [http://localhost:8000](http://localhost:8000)
-- **Interactive Swagger Docs**: Accessible at [http://localhost:8000/docs](http://localhost:8000/docs)
+- **Frontend**: [http://localhost:5173](http://localhost:5173)
+- **Backend API**: [http://localhost:8000](http://localhost:8000)
+- **Swagger Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
+- **MCP Server RPC**: [http://localhost:8000/api/mcp/rpc](http://localhost:8000/api/mcp/rpc)
 
 ---
 
-### 2. Local Development (Without Docker)
+## 🧪 Running Automated Tests
 
-#### Prerequisites
-- Node.js >= 18
-- Python >= 3.12
-
-#### Backend Setup
+Run backend unit tests inside container:
 
 ```bash
-cd backend
-
-# Create and activate virtual environment
-python3 -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Create .env file from example
-cp .env.example .env
-
-# Run FastAPI server with Uvicorn reload
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+docker exec superdocs-backend pytest /app/tests -v
 ```
 
-#### Frontend Setup
-
-```bash
-cd frontend
-
-# Install Node dependencies
-npm install
-
-# Start Vite development server
-npm run dev
-```
-
-Visit `http://localhost:5173` in your browser.
+Tests run without requiring a live paid model API key!
 
 ---
 
-## 🧪 API Verification & Testing
+## 🎬 End-to-End FAT Demo Scenario
 
-You can query the mock endpoints directly:
-
-- **Health Check**:
-  ```bash
-  curl http://localhost:8000/health
-  ```
-
-- **Document Library List**:
-  ```bash
-  curl http://localhost:8000/api/documents
-  ```
-
-- **Job Status Lookup**:
-  ```bash
-  curl http://localhost:8000/api/jobs/job-101
-  ```
-
-- **File Upload**:
-  ```bash
-  curl -X POST "http://localhost:8000/api/upload" \
-    -F "file=@/path/to/sample.pdf"
-  ```
-
----
-
-## 📜 License & Notes
-
-Designed for **SuperDocs AI Assistant**. Ready for business logic expansion, vector database connections, and custom MCP tool execution.
+1. Open [http://localhost:5173](http://localhost:5173).
+2. Upload equipment spec (`01_equipment_spec_v1.pdf`) and customer requirements (`03_compliance_checklist.txt`).
+3. Click **FAT Protocol Builder** top tab.
+4. Click **New FAT Project** and enter project name: `"Equipment FAT — Demo Project"`.
+5. Click **Generate FAT Protocol**.
+6. Inspect the dynamic **Requirement-to-Test Traceability Matrix** (`REQ-001` -> `TEST-001`, `REQ-002` -> `TEST-002`...).
+7. Click **Approve Protocol (Human Review Gate)**.
+8. Execute test steps:
+   - For `TEST-001`: enter actual result `"55 kW"`, click **PASS**. Attach a result photo.
+   - For `TEST-002`: enter actual result `"410V"`, click **FAIL**. Observe automatic creation of deviation **`DEV-001`** in the Deviations Log!
+9. Click **Resolve** on `DEV-001`.
+10. Enter **Supplier Representative** name and **Customer Representative** name, then click **Sign**.
+11. Click **Export Final Record Copy PDF** to download the complete, approved FAT protocol document.
