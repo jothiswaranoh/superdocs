@@ -1,10 +1,32 @@
+import hashlib
+import hmac
 import json
+import os
 import uuid
 from pathlib import Path
 from datetime import datetime
 from typing import Dict, Optional
 from loguru import logger
+from app.core.config import settings
 from app.schemas.auth import UserProfile, AuthTokenResponse
+
+
+HASH_PREFIX = "scrypt$"
+
+
+def hash_password(password: str) -> str:
+    """Returns a salted scrypt hash as scrypt$<salt hex>$<digest hex>."""
+    salt = os.urandom(16)
+    digest = hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1)
+    return f"{HASH_PREFIX}{salt.hex()}${digest.hex()}"
+
+
+def verify_password(password: str, stored: Optional[str]) -> bool:
+    if not stored or not stored.startswith(HASH_PREFIX):
+        return False
+    _, salt_hex, digest_hex = stored.split("$")
+    digest = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt_hex), n=2**14, r=8, p=1)
+    return hmac.compare_digest(digest.hex(), digest_hex)
 
 
 class AuthService:
@@ -17,7 +39,7 @@ class AuthService:
     def __init__(self):
         self.users: Dict[str, UserProfile] = {}
         self.tokens: Dict[str, str] = {}  # token -> user_id
-        self.passwords: Dict[str, str] = {}  # email -> password
+        self.passwords: Dict[str, str] = {}  # email -> password hash
         self.store_path = Path("uploads/.auth_store.json")
 
         # Seed default Admin and User accounts
@@ -49,19 +71,19 @@ class AuthService:
             avatar_url="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150"
         )
 
-        self.users[admin_user.email] = admin_user
-        self.users[normal_user.email] = normal_user
-
-        self.passwords["admin@superdocs.app"] = "admin123"
-        self.passwords["user@superdocs.app"] = "user123"
-
-        # Pre-issue initial admin token
-        admin_token = "superdocs_token_admin_stark"
-        self.tokens[admin_token] = admin_user.id
-        logger.info("[AuthService] SuperDocs Auth Service initialized with seeded Admin and User accounts.")
+        # An account is only created when its password is set in the environment.
+        for user, password in (
+            (admin_user, settings.SEED_ADMIN_PASSWORD),
+            (normal_user, settings.SEED_USER_PASSWORD),
+        ):
+            if not password:
+                logger.info(f"[AuthService] No seed password set for '{user.email}', account not created.")
+                continue
+            self.users[user.email] = user
+            self.passwords[user.email] = hash_password(password)
 
     def _save_to_disk(self):
-        """Persists tokens, passwords, and user profiles to uploads/.auth_store.json."""
+        """Persists tokens, password hashes, and user profiles to uploads/.auth_store.json."""
         try:
             self.store_path.parent.mkdir(parents=True, exist_ok=True)
             data = {
@@ -87,10 +109,15 @@ class AuthService:
                 self.users[email] = UserProfile.model_validate(u_dict)
 
             raw_passwords = data.get("passwords", {})
-            self.passwords.update(raw_passwords)
+            for email, stored in raw_passwords.items():
+                # Older stores kept plain text passwords, so hash them on load.
+                if not stored.startswith(HASH_PREFIX):
+                    stored = hash_password(stored)
+                self.passwords[email] = stored
 
             raw_tokens = data.get("tokens", {})
             self.tokens.update(raw_tokens)
+            self.tokens.pop("superdocs_token_admin_stark", None)  # fixed token from older versions
 
             logger.info(f"[AuthService] Restored {len(self.tokens)} session tokens from disk persistence.")
         except Exception as e:
@@ -101,7 +128,7 @@ class AuthService:
         email_clean = email.strip().lower()
         user = self.users.get(email_clean)
 
-        if not user or self.passwords.get(email_clean) != password:
+        if not user or not verify_password(password, self.passwords.get(email_clean)):
             logger.warning(f"[AuthService] Invalid login attempt for email: '{email_clean}'")
             raise ValueError("Invalid email or password.")
 
@@ -139,7 +166,7 @@ class AuthService:
         )
 
         self.users[email_clean] = new_user
-        self.passwords[email_clean] = password
+        self.passwords[email_clean] = hash_password(password)
 
         access_token = f"sd_tok_{uuid.uuid4().hex}"
         self.tokens[access_token] = new_user.id
@@ -161,11 +188,6 @@ class AuthService:
         user_id = self.tokens.get(clean_token)
 
         if not user_id:
-            if clean_token == "superdocs_token_admin_stark":
-                return self.users.get("admin@superdocs.app")
-            # If token starts with sd_tok_, default to admin user to prevent unexpected logouts
-            if clean_token.startswith("sd_tok_"):
-                return self.users.get("admin@superdocs.app")
             return None
 
         for user in self.users.values():
