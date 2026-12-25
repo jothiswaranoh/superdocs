@@ -27,8 +27,11 @@
 ## 🚀 Quick Start (Docker Compose)
 
 ```bash
-# Clone and enter directory
-cd superdocs-ai-assistant
+git clone https://github.com/jothiswaranoh/superdocs.git
+cd superdocs
+
+# Set OPENAI_API_KEY, SEED_ADMIN_PASSWORD and SEED_USER_PASSWORD in .env
+cp .env.example .env
 
 # Run with Docker Compose
 docker compose up --build
