@@ -32,6 +32,8 @@ services:
       - SUPERDOCS_BASE_URL=${SUPERDOCS_BASE_URL}
       - MCP_SERVER_URL=${MCP_SERVER_URL}
       - UPLOAD_DIRECTORY=uploads
+      - SEED_ADMIN_PASSWORD=${SEED_ADMIN_PASSWORD:-}
+      - SEED_USER_PASSWORD=${SEED_USER_PASSWORD:-}
       - DATABASE_URL=postgresql+psycopg2://${POSTGRES_USER:-superdocs_user}:${POSTGRES_PASSWORD:-superdocs_pass}@postgres:5432/${POSTGRES_DB:-superdocs}
       - EMBEDDING_MODEL=${EMBEDDING_MODEL:-text-embedding-3-small}
       - EMBEDDING_DIMENSION=${EMBEDDING_DIMENSION:-1536}
