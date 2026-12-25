@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Sparkles, Mail, Lock, LogIn, Loader2, KeyRound } from 'lucide-react';
+import { Sparkles, Mail, Lock, LogIn, Loader2 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -12,8 +12,8 @@ export function LoginPage() {
   const navigate = useNavigate();
   const { login } = useAuth();
 
-  const [email, setEmail] = useState('admin@superdocs.app');
-  const [password, setPassword] = useState('admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -31,16 +31,6 @@ export function LoginPage() {
       setErrorMsg(err.response?.data?.detail || err.message || 'Login failed.');
     } finally {
       setIsLoading(false);
-    }
-  };
-
-  const setDemoCredentials = (role: 'admin' | 'user') => {
-    if (role === 'admin') {
-      setEmail('admin@superdocs.app');
-      setPassword('admin123');
-    } else {
-      setEmail('user@superdocs.app');
-      setPassword('user123');
     }
   };
 
@@ -119,29 +109,6 @@ export function LoginPage() {
               )}
             </Button>
           </form>
-
-          {/* Quick Demo Credentials helper */}
-          <div className="pt-3 border-t border-slate-800/80">
-            <p className="text-[11px] font-semibold text-slate-500 text-center uppercase tracking-wider mb-2 flex items-center justify-center gap-1">
-              <KeyRound className="w-3 h-3 text-indigo-400" /> Demo Credentials:
-            </p>
-            <div className="flex items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => setDemoCredentials('admin')}
-                className="px-2.5 py-1 rounded-lg bg-purple-950/40 border border-purple-800/40 text-[11px] font-medium text-purple-300 hover:bg-purple-900/40 transition-colors"
-              >
-                Admin (admin@superdocs.app)
-              </button>
-              <button
-                type="button"
-                onClick={() => setDemoCredentials('user')}
-                className="px-2.5 py-1 rounded-lg bg-indigo-950/40 border border-indigo-800/40 text-[11px] font-medium text-indigo-300 hover:bg-indigo-900/40 transition-colors"
-              >
-                User (user@superdocs.app)
-              </button>
-            </div>
-          </div>
         </CardContent>
 
         <CardFooter className="justify-center border-t border-slate-800/80 pt-4 pb-6">
