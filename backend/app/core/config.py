@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     SUPERDOCS_BASE_URL: str = "https://api.superdocs.ai"
     MCP_SERVER_URL: str = "http://localhost:8001"
     
+    # Demo accounts, created at startup only when a password is set
+    SEED_ADMIN_PASSWORD: str = ""
+    SEED_USER_PASSWORD: str = ""
+
     # Storage Config
     UPLOAD_DIRECTORY: str = "uploads"
     MAX_UPLOAD_SIZE_MB: int = 50
